@@ -1,0 +1,68 @@
+name: rollback-test
+
+# The rollback path cannot be photographed: the program closes, a separate
+# program puts the earlier file back, and the window opens again. This job runs
+# that path for real on a Windows machine and keeps its log, so every version
+# carries evidence that going back works and that a failed attempt changes
+# nothing. The test is tests/test_rollback_e2e.ps1, the same file the build
+# agent uses.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**/PCCare.ps1'
+      - 'tests/test_rollback_e2e.ps1'
+      - '.github/workflows/rollback-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: rollback (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: find the script and read its version
+        id: ver
+        shell: powershell
+        run: |
+          $s = Get-ChildItem -Path . -Filter PCCare.ps1 -File | Select-Object -First 1
+          if (-not $s) { Write-Host '::error::PCCare.ps1 is not in this checkout'; exit 1 }
+          $t = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'tests') -Filter test_rollback_e2e.ps1 -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $t) { Write-Host '::error::tests/test_rollback_e2e.ps1 is not in this checkout'; exit 1 }
+          $m = Select-String -Path $s.FullName -Pattern "ScriptVersion\s*=\s*'([0-9.]+)'" | Select-Object -First 1
+          $v = if ($m) { $m.Matches[0].Groups[1].Value } else { 'unknown' }
+          Write-Host ("script: " + $s.FullName)
+          Write-Host ("test:   " + $t.FullName)
+          Write-Host ("version: " + $v)
+          ("version=" + $v) >> $env:GITHUB_OUTPUT
+          ("script=" + $s.FullName) >> $env:GITHUB_OUTPUT
+          ("test=" + $t.FullName) >> $env:GITHUB_OUTPUT
+
+      - name: run the rollback test
+        shell: powershell
+        run: |
+          # the test builds its throwaway folders under /tmp, which PowerShell on
+          # Windows reads as <drive>:\tmp; make sure that folder exists first
+          $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemDrive 'tmp') -Force
+          $log = Join-Path $env:GITHUB_WORKSPACE ('rollback-test-' + '${{ steps.ver.outputs.version }}' + '.log')
+          Write-Host ("log: " + $log)
+          $out = & '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' 2>&1
+          $code = $LASTEXITCODE
+          $out | Tee-Object -FilePath $log
+          Write-Host ("test exit code: " + $code)
+          if ($code -ne 0) { Write-Host '::error::the rollback test reported failures' }
+          exit $code
+
+      - name: keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollback-test-${{ steps.ver.outputs.version }}
+          path: rollback-test-*.log
+          if-no-files-found: warn
+          retention-days: 90
