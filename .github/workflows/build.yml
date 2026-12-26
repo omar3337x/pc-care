@@ -3,6 +3,16 @@ name: Build and release
 on:
   push:
     branches: [main]
+    # A release is built from the program itself. Without this filter, any other
+    # push to main (a test file, a render shot, a README) rebuilt the version
+    # that was already published and replaced its assets with freshly compiled
+    # bytes, so the checksums of a published release changed under it.
+    paths:
+      - '**/PCCare.ps1'
+      - '.github/workflows/build.yml'
+      - 'Build exe.cmd'
+      - 'PC Care.cmd'
+      - 'PCCare.ico'
   workflow_dispatch:
 
 permissions:
