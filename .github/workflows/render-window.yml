@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: [en, ar]
-        shot: [real, empty, sample, switch, wear, journal, lists, listsbat, listspc, liststop]
+        shot: [real, empty, sample, switch, wear, journal, lists, listsbat, listspc, liststop, rollback]
     steps:
       - uses: actions/checkout@v4
 
@@ -99,6 +99,18 @@ jobs:
           # the undo button only exists when the journal has an install in it, so the
           # record and its backup folder are written in render mode for this shot
           if ($env:SHOT -eq 'journal') { $renderArgs['RenderJournal'] = $true }
+          # the "Go back to <version>" button in the header is only drawn when an
+          # earlier version is recorded next to the program, which no runner has. For
+          # this shot a made-up record and a stand-in file are written first, and the
+          # language is re-applied (the path that draws the button) without changing it
+          if ($env:SHOT -eq 'rollback') {
+            $prevName = 'PCCare.prev.exe'
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $prevName) -Value 'stand-in for the earlier version' -Encoding ASCII
+            $rec = '{"version":"1.21.22","file":"' + $prevName + '","at":"' + (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss') + '"}'
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'PCCare.rollback.json') -Value $rec -Encoding UTF8
+            Write-Host 'wrote a made-up rollback record so the header button is drawn'
+            $renderArgs['RenderSwitchTo'] = $env:LANG_CODE
+          }
           # a runner has no battery and no startup entries worth photographing, so the
           # sample battery and startup list are filled through the real drawing path
           # the battery and the startup list live on cards below the first screen of the
