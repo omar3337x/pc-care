@@ -1,4 +1,4 @@
-﻿PC Care 1.21.22
+﻿PC Care 1.21.23
 
 A small window that lists every device on this PC with its current driver, asks
 Windows Update for driver updates, installs only the ones you pick, checks the
@@ -10,6 +10,19 @@ No console is left open, and nothing is installed on the PC.
 The exe stands alone. The whole script is inside it, so PCCare.ps1 does not
 need to sit next to it. The .cmd and the .ps1 are still there if you prefer to
 run without building.
+
+What is new in 1.21.23
+- Going back. After an update, the file it replaced is kept next to the program
+  instead of being deleted, and a small record says which version it was. The
+  header then carries a button: "Go back to 1.21.22". Pressing it asks first,
+  then closes the program, puts the earlier file back, and opens it again by
+  itself. The newer version is left aside as PCCare.newer.exe until the next
+  start, and the record is removed, so a rollback cannot loop.
+- If the rollback cannot put the file back, it puts back what it moved and says
+  so; nothing is left half swapped. If no earlier version is saved, the button
+  is not shown at all.
+- A failed download or a checksum that does not match still stops before
+  anything is written: nothing is applied, and the status line says why.
 
 What is new in 1.21.22
 - Every sentence that takes a number was read again, in both languages, and

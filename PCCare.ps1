@@ -1,5 +1,5 @@
 ﻿<#
-  PC Care 1.21.22
+  PC Care 1.21.23
   A small window that lists every device on this PC with its current driver,
   asks Windows Update for available driver updates, and installs only the ones
   you pick. It also checks the health of the disks, the battery, the memory and
@@ -116,7 +116,7 @@ $script:RenderSampleDevices = [bool]$RenderSampleDevices
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$ScriptVersion = '1.21.22'
+$ScriptVersion = '1.21.23'
 $StartedAt     = Get-Date
 $Stamp         = $StartedAt.ToString('yyyy-MM-dd_HH-mm-ss')
 
@@ -148,6 +148,12 @@ $script:Str = @{
     'btn.log'                 = @{ en = 'View log'; ar = 'اللوج' }
     'btn.report'              = @{ en = 'Open report'; ar = 'التقرير' }
     'btn.close'               = @{ en = 'Close'; ar = 'إغلاق' }
+    'btn.rollback'            = @{ en = 'Go back to {0}'; ar = 'رجّع نسخة {0}' }
+    'dlg.rollback.title'      = @{ en = 'Go back to the previous version?'; ar = 'أرجّع النسخة اللي قبلها؟' }
+    'dlg.rollback.body'       = @{ en = 'Put version {0} back in place of {1}. The program closes, the earlier file is restored, and it opens again by itself. Nothing else on the PC is touched, and the newer version can be downloaded again at any time.'; ar = 'هرجّع نسخة {0} مكان {1}. البرنامج بيقفل، والملف القديم بيرجع مكانه، ويفتح لوحده تاني. مفيش أي حاجة تانية على الجهاز بتتلمس، والنسخة الأحدث تقدر تنزّلها تاني في أي وقت.' }
+    'status.rollbackApplying' = @{ en = 'Going back to version {0}. The window opens again in a moment.'; ar = 'برجّع نسخة {0}. النافذة هتفتح تاني بعد لحظة.' }
+    'status.rollbackFailed'   = @{ en = 'Could not go back. Nothing was changed.'; ar = 'ماعرفتش أرجّع. مفيش أي حاجة اتغيرت.' }
+    'status.rollbackNone'     = @{ en = 'There is no earlier version saved next to the program.'; ar = 'مفيش نسخة قديمة محفوظة جنب البرنامج.' }
     'btn.download'            = @{ en = 'Download update'; ar = 'نزّل التحديث' }
     'btn.settings'            = @{ en = 'Settings'; ar = 'الإعدادات' }
     'btn.openFolder'          = @{ en = 'Open the folder'; ar = 'افتح الفولدر' }
@@ -8341,6 +8347,7 @@ $mirrorHeader = {
         $lblMachine.Left = (Get-HeaderX -HeaderWidth $w -Left 700 -PartWidth ([int]$lblMachine.Width) -Mirror $mir)
         $lblUpdate.Left = (Get-HeaderX -HeaderWidth $w -Left 360 -PartWidth ([int]$lblUpdate.Width) -Mirror $mir)
         $btnDownload.Left = (Get-HeaderX -HeaderWidth $w -Left 360 -PartWidth ([int]$btnDownload.Width) -Mirror $mir)
+        $btnRollback.Left = (Get-HeaderX -HeaderWidth $w -Left 545 -PartWidth ([int]$btnRollback.Width) -Mirror $mir)
         & $placeVersion
     } catch { }
 }
@@ -8383,6 +8390,17 @@ $lblUpdate.Size = New-Object System.Drawing.Size(300, 18)
 $lblUpdate.TextAlign = 'MiddleRight'
 $lblUpdate.Visible = $false
 $header.Controls.Add($lblUpdate)
+
+$btnRollback = New-Object System.Windows.Forms.Button
+$btnRollback.Text = (T 'btn.rollback')
+$btnRollback.Location = New-Object System.Drawing.Point(545, 12)
+$btnRollback.Size = New-Object System.Drawing.Size(150, 24)
+$btnRollback.FlatStyle = 'Flat'
+$btnRollback.FlatAppearance.BorderSize = 0
+$btnRollback.BackColor = [System.Drawing.Color]::FromArgb(238, 241, 245)
+$btnRollback.ForeColor = [System.Drawing.Color]::FromArgb(68, 80, 107)
+$btnRollback.Visible = $false
+$header.Controls.Add($btnRollback)
 
 $btnDownload = New-Object System.Windows.Forms.Button
 $btnDownload.Text = (T 'btn.download')
@@ -8985,6 +9003,7 @@ function Apply-Language {
     try { $btnClose.Text = (T 'btn.close') } catch { }
     try { $btnSettings.Text = (T 'btn.settings') } catch { }
     try { $btnDownload.Text = (T 'btn.download') } catch { }
+    try { Update-RollbackButton } catch { }
 
     try {
         if ($S['Devices'].Count -gt 0) { Fill-DeviceList }
@@ -11947,15 +11966,249 @@ try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContin
     } catch { return '' }
 }
 
+function Get-RollbackPath {
+    $dir = Get-InstallDir
+    if (-not $dir) { return '' }
+    return (Join-Path $dir 'PCCare.rollback.json')
+}
+
+function Get-RollbackRecord {
+    # What the last successful update left behind: which version was here
+    # before it, and the file that holds it. No record, no rollback.
+    $rec = @{ version = ''; file = ''; at = '' }
+    $path = Get-RollbackPath
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
+    $raw = ''
+    try { $raw = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8) } catch { return $null }
+    if (-not $raw) { return $null }
+    $data = $null
+    try { $data = ($raw | ConvertFrom-Json) } catch { return $null }
+    if ($null -eq $data) { return $null }
+    try { $rec.version = [string]$data.version } catch { $rec.version = '' }
+    try { $rec.file = [string]$data.file } catch { $rec.file = '' }
+    try { $rec.at = [string]$data.at } catch { $rec.at = '' }
+    if (-not $rec.version -or -not $rec.file) { return $null }
+    $dir = Get-InstallDir
+    if (-not $dir) { return $null }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir $rec.file))) { return $null }
+    return $rec
+}
+
+function Save-RollbackRecord {
+    param([string]$Version, [string]$File)
+    $path = Get-RollbackPath
+    if (-not $path) { return $false }
+    $obj = @{ version = $Version; file = $File; at = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss') }
+    try {
+        $json = ($obj | ConvertTo-Json -Compress)
+        [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
+        Log-Line ('rollback: saved the earlier version ' + $Version + ' as ' + $File)
+        return $true
+    } catch {
+        Log-Line ('rollback: the record could not be written: ' + (Get-OneLine $_.Exception.Message))
+        return $false
+    }
+}
+
+function Clear-RollbackRecord {
+    $path = Get-RollbackPath
+    if (-not $path) { return }
+    try { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop } } catch { }
+}
+
+function Test-RollbackAvailable {
+    $rec = Get-RollbackRecord
+    if ($null -eq $rec) { return $false }
+    if ([string]$rec.version -eq [string]$ScriptVersion) { return $false }
+    return $true
+}
+
+function New-RollbackScript {
+    # A small program in the temporary folder that outlives this one: it waits
+    # for this process to exit, puts the earlier program file back, removes the
+    # newer one and the record, starts the program again and removes itself.
+    param([string]$InstallDir, [string]$PrevFile, [int]$WaitPid, [string]$Target, [string]$NewerKeep)
+
+    $path = ''
+    try { $path = Join-Path ([System.IO.Path]::GetTempPath()) 'pccare-rollback.ps1' } catch { return '' }
+    $text = @'
+$ErrorActionPreference = 'Continue'
+$wait = __WAIT__
+$dir = '__DIR__'
+$prev = '__PREV__'
+$target = '__TARGET__'
+$keep = '__KEEP__'
+$log = Join-Path $dir 'PCCare.log'
+
+function Say($t) {
+    try { Add-Content -LiteralPath $log -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  [rollback] ' + $t) } catch { }
+}
+
+Say ('waiting for pid ' + $wait + ' to exit')
+for ($i = 0; $i -lt 240; $i++) {
+    $p = $null
+    try { $p = Get-Process -Id $wait -ErrorAction SilentlyContinue } catch { $p = $null }
+    if ($null -eq $p) { break }
+    Start-Sleep -Milliseconds 250
+}
+Start-Sleep -Milliseconds 700
+
+$exe = Join-Path $dir 'PCCare.exe'
+$old = Join-Path $dir $prev
+$keepPath = ''
+if ($keep) { $keepPath = Join-Path $dir $keep }
+
+$done = $false
+for ($try = 1; $try -le 12; $try++) {
+    try {
+        if (-not (Test-Path -LiteralPath $old)) { throw ('the earlier file is gone: ' + $old) }
+        if ($keepPath -and (Test-Path -LiteralPath $exe)) {
+            Move-Item -LiteralPath $exe -Destination $keepPath -Force -ErrorAction Stop
+        }
+        Copy-Item -LiteralPath $old -Destination $exe -Force -ErrorAction Stop
+        $done = $true
+        break
+    } catch {
+        Say ('attempt ' + $try + ' failed: ' + $_.Exception.Message)
+        # put back what was moved, so a failed rollback changes nothing
+        try {
+            if ($keepPath -and (Test-Path -LiteralPath $keepPath) -and -not (Test-Path -LiteralPath $exe)) {
+                Move-Item -LiteralPath $keepPath -Destination $exe -Force -ErrorAction SilentlyContinue
+            }
+        } catch { }
+        Start-Sleep -Seconds 1
+    }
+}
+
+if ($done) {
+    Say 'the earlier program file is back in place'
+    try { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue } catch { }
+    try {
+        $rec = Join-Path $dir 'PCCare.rollback.json'
+        if (Test-Path -LiteralPath $rec) { Remove-Item -LiteralPath $rec -Force -ErrorAction SilentlyContinue }
+    } catch { }
+    $started = $false
+    try { Start-Process -FilePath $target -WorkingDirectory $dir | Out-Null; $started = $true } catch { Say ('start failed: ' + $_.Exception.Message) }
+    if (-not $started) {
+        $cmd = Join-Path $dir 'PC Care.cmd'
+        try { Start-Process -FilePath $cmd -WorkingDirectory $dir | Out-Null; $started = $true } catch { Say ('cmd start failed: ' + $_.Exception.Message) }
+    }
+    if (-not $started) {
+        try {
+            $note = Join-Path ([Environment]::GetFolderPath('Desktop')) 'pc-care-rollback.txt'
+            [System.IO.File]::WriteAllText($note, 'PC Care was put back to the earlier version, but it could not open by itself.' + "`r`n" + 'Open the folder below and start it there.' + "`r`n`r`n" + $dir)
+        } catch { }
+    }
+} else {
+    Say 'the earlier version could not be put back; the program was left as it was'
+}
+
+try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch { }
+'@
+    $text = $text.Replace('__WAIT__', [string]$WaitPid)
+    $text = $text.Replace('__DIR__', $InstallDir)
+    $text = $text.Replace('__PREV__', $PrevFile)
+    $text = $text.Replace('__TARGET__', $Target)
+    $text = $text.Replace('__KEEP__', $NewerKeep)
+    try {
+        [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($true)))
+        return $path
+    } catch { return '' }
+}
+
+function Start-SelfRollback {
+    # Called on the window thread. Returns $true when the program should close
+    # and let the rollback finish, $false when nothing was changed.
+    $rec = Get-RollbackRecord
+    if ($null -eq $rec) {
+        Log-Line 'rollback: no earlier version is saved, nothing to do'
+        Set-Status (T 'status.rollbackNone')
+        return $false
+    }
+    $dir = Get-InstallDir
+    if (-not $dir -or -not (Test-FolderWritable $dir)) {
+        Log-Line 'rollback: the install folder cannot be written to, nothing was changed'
+        Set-Status (T 'status.rollbackFailed')
+        return $false
+    }
+    $self = Get-SelfPath
+    if ($self -notlike '*.exe') {
+        Log-Line 'rollback: this copy runs from the script, not the exe, so there is nothing to swap'
+        Set-Status (T 'status.rollbackNone')
+        return $false
+    }
+
+    $target = Join-Path $dir 'PCCare.exe'
+    if (-not (Test-Path -LiteralPath $target)) { $target = Join-Path $dir 'PC Care.cmd' }
+
+    $script = New-RollbackScript -InstallDir $dir -PrevFile ([string]$rec.file) -WaitPid $PID -Target $target -NewerKeep 'PCCare.newer.exe'
+    if (-not $script) {
+        Log-Line 'rollback: the rollback program could not be written, nothing was changed'
+        Set-Status (T 'status.rollbackFailed')
+        return $false
+    }
+
+    Log-Line ('rollback: going back from ' + $ScriptVersion + ' to ' + [string]$rec.version)
+    try {
+        Set-Status (T-Fmt 'status.rollbackApplying' @([string]$rec.version))
+        try { [System.Windows.Forms.Application]::DoEvents() } catch { }
+        Start-Sleep -Milliseconds 600
+        Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script + '"') | Out-Null
+        return $true
+    } catch {
+        Log-Line ('rollback: the rollback program could not be started: ' + (Get-OneLine $_.Exception.Message))
+        Set-Status (T 'status.rollbackFailed')
+        return $false
+    }
+}
+
+function Update-RollbackButton {
+    # Visible only when there is an earlier version on disk to go back to.
+    try {
+        if ($null -eq $btnRollback) { return }
+        # the same test the button's own handler relies on: a record that points
+        # at a file that is really there, for a version that is not this one
+        if (-not (Test-RollbackAvailable)) {
+            $btnRollback.Visible = $false
+            return
+        }
+        $rec = Get-RollbackRecord
+        $btnRollback.Text = (T-Fmt 'btn.rollback' @([string]$rec.version))
+        $btnRollback.Visible = $true
+    } catch { }
+}
+
 function Remove-StaleUpdateFiles {
     # The first thing a new run does: clean up after an update that already
     # happened, so a leftover file never sits next to the program.
     $dir = Get-InstallDir
     if ($dir) {
+        # the older name from before rollback existed
         foreach ($n in @('PCCare.old.exe')) {
             $p = Join-Path $dir $n
             try { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; Log-Line ('update: removed the copy from the last update: ' + $n) } } catch { }
         }
+        # the file the rollback button needs is kept only while the record that
+        # describes it is valid; with no record it is just leftovers
+        try {
+            $prev = Join-Path $dir 'PCCare.previous.exe'
+            if (Test-Path -LiteralPath $prev) {
+                if ($null -eq (Get-RollbackRecord)) {
+                    Remove-Item -LiteralPath $prev -Force -ErrorAction SilentlyContinue
+                    Clear-RollbackRecord
+                    Log-Line 'rollback: removed the earlier copy because no record described it'
+                } else {
+                    Log-Line 'rollback: the earlier copy is kept, the button can put it back'
+                }
+            }
+        } catch { }
+        try {
+            $newer = Join-Path $dir 'PCCare.newer.exe'
+            if (Test-Path -LiteralPath $newer) {
+                Remove-Item -LiteralPath $newer -Force -ErrorAction SilentlyContinue
+                Log-Line 'rollback: removed the newer copy a rollback left behind'
+            }
+        } catch { }
     }
     $t = ''
     try { $t = [string]$env:TEMP } catch { $t = '' }
@@ -11968,6 +12221,26 @@ function Remove-StaleUpdateFiles {
             }
         } catch { }
     }
+}
+
+function Restore-PreviousProgram {
+    # Used when the swap has already happened but the update cannot continue:
+    # the earlier file goes back and the record is dropped, so what the window
+    # says ("nothing was changed") stays true.
+    param([string]$Dir, [string]$Self)
+    $prev = Join-Path $Dir 'PCCare.previous.exe'
+    $ok = $false
+    try {
+        if ((Test-Path -LiteralPath $prev) -and $Self) {
+            Copy-Item -LiteralPath $prev -Destination $Self -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $prev -Force -ErrorAction SilentlyContinue
+            $ok = $true
+        }
+    } catch {
+        Log-Line ('update: the earlier program could not be put back: ' + (Get-OneLine $_.Exception.Message))
+    }
+    if ($ok) { Clear-RollbackRecord }
+    return $ok
 }
 
 function Start-SelfUpdate {
@@ -12008,7 +12281,9 @@ function Start-SelfUpdate {
     $isExe = ($self -like '*.exe')
     $newExe = Join-Path $unpack 'PCCare.exe'
     if ($isExe -and (Test-Path -LiteralPath $newExe)) {
-        $old = Join-Path $dir 'PCCare.old.exe'
+        # the file this update replaces is kept, not deleted: it is what the
+        # rollback button puts back
+        $old = Join-Path $dir 'PCCare.previous.exe'
         try { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop } } catch { }
         $renamed = $false
         try {
@@ -12028,6 +12303,8 @@ function Start-SelfUpdate {
                 Set-Status (T 'status.updateFailed')
                 return $false
             }
+            # the swap worked: remember what was here, so it can be put back
+            $null = Save-RollbackRecord -Version ([string]$ScriptVersion) -File 'PCCare.previous.exe'
         }
     }
 
@@ -12040,7 +12317,10 @@ function Start-SelfUpdate {
 
     $script = New-UpdaterScript -StagingDir $staging -UnpackDir $unpack -InstallDir $dir -WaitPid $PID -Target $target
     if (-not $script) {
-        Log-Line 'update: the updater could not be written, nothing else was changed'
+        # the program file was already swapped, so it is put back before saying
+        # that nothing changed
+        $null = Restore-PreviousProgram -Dir $dir -Self $self
+        Log-Line 'update: the updater could not be written, the earlier program was put back'
         Set-Status (T 'status.updateFailed')
         return $false
     }
@@ -12055,7 +12335,8 @@ function Start-SelfUpdate {
         Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script + '"') | Out-Null
         return $true
     } catch {
-        Log-Line ('update: the updater could not be started: ' + (Get-OneLine $_.Exception.Message))
+        $null = Restore-PreviousProgram -Dir $dir -Self $self
+        Log-Line ('update: the updater could not be started, the earlier program was put back: ' + (Get-OneLine $_.Exception.Message))
         Set-Status (T 'status.updateFailed')
         return $false
     }
@@ -12674,6 +12955,25 @@ function On-Report {
 # ------------------------------------------------------------------ wiring
 $btnStop.Add_Click({
     try { Stop-Scan } catch { Show-Error 'Could not stop the scan.' $_ }
+})
+
+$btnRollback.Add_Click({
+    try {
+        Log-Line 'rollback: pressed'
+        $rec = Get-RollbackRecord
+        if ($null -eq $rec) {
+            Set-Status (T 'status.rollbackNone')
+            return
+        }
+        # the question comes before anything moves, and No changes nothing
+        $ans = 'No'
+        try {
+            $ans = ([System.Windows.Forms.MessageBox]::Show((T-Fmt 'dlg.rollback.body' @([string]$rec.version, [string]$ScriptVersion)), (T 'dlg.rollback.title'), 'YesNo', 'Question', 'No')).ToString()
+        } catch { $ans = 'No' }
+        Log-Line ('rollback: the question was answered ' + $ans)
+        if ($ans -ne 'Yes') { return }
+        if (Start-SelfRollback) { try { $form.Close() } catch { } }
+    } catch { try { Show-Error 'The earlier version could not be put back.' $_ } catch { } }
 })
 
 $btnDownload.Add_Click({
