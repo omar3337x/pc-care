@@ -54,8 +54,10 @@ jobs:
           $out = & '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' 2>&1
           $code = $LASTEXITCODE
           $out | Tee-Object -FilePath $log
-          if (-not (Test-Path -LiteralPath $log)) { Write-Host '::error::the log was not written' }
-          Write-Host ("log written: " + (Test-Path -LiteralPath $log) + ", bytes: " + (if (Test-Path -LiteralPath $log) { (Get-Item -LiteralPath $log).Length } else { 0 }))
+          $bytes = 0
+          if (Test-Path -LiteralPath $log) { $bytes = (Get-Item -LiteralPath $log).Length }
+          else { Write-Host '::error::the log was not written' }
+          Write-Host ("log written: " + (Test-Path -LiteralPath $log) + ", bytes: " + $bytes)
           Write-Host ("test exit code: " + $code)
           if ($code -ne 0) { Write-Host '::error::the rollback test reported failures' }
           exit $code
