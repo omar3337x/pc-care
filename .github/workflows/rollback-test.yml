@@ -51,7 +51,11 @@ jobs:
           $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemDrive 'tmp') -Force
           $log = Join-Path $env:GITHUB_WORKSPACE 'rollback-test.log'
           Write-Host ("log: " + $log)
-          $out = & '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' 2>&1
+          # the test ends with exit, which would end this session too, so it runs
+          # as its own process; its exit code comes back through $LASTEXITCODE
+          $ps = (Get-Process -Id $PID).Path
+          if (-not $ps) { $ps = 'powershell.exe' }
+          $out = & $ps -NoProfile -ExecutionPolicy Bypass -File '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' 2>&1
           $code = $LASTEXITCODE
           $out | Tee-Object -FilePath $log
           $bytes = 0
