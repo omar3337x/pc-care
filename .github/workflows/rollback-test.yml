@@ -53,6 +53,15 @@ jobs:
           # the rollback record and the generated rollback program. Both run as
           # their own process, because a test that ends with exit would end this
           # session too; the exit code comes back through $LASTEXITCODE.
+          #
+          # Two things here are deliberate. A test file that holds Arabic text
+          # must carry a UTF-8 byte order mark, or Windows PowerShell reads it as
+          # ANSI and stops on a parse error in the middle of an Arabic string, so
+          # each file is rewritten with a mark before it runs and nothing else in
+          # it changes. And the child's output goes straight into the log file
+          # with *>, because 2>&1 into a variable turns its stderr into an error
+          # record and the runner stops before the log is ever written.
+          $ErrorActionPreference = 'Continue'
           $s = Get-ChildItem -Path . -Filter PCCare.ps1 -File | Select-Object -First 1
           if (-not $s) { Write-Host '::error::PCCare.ps1 is not in this checkout'; exit 1 }
           $ps = (Get-Process -Id $PID).Path
@@ -62,11 +71,18 @@ jobs:
                               @('tests\test_rollback.ps1',    'rollback-unit-test.log'))) {
             $t = Join-Path $env:GITHUB_WORKSPACE $pair[0]
             $log = Join-Path $env:GITHUB_WORKSPACE $pair[1]
-            if (-not (Test-Path -LiteralPath $t)) { Write-Host ('::error::' + $pair[0] + ' is missing'); $fail = 1; continue }
+            if (-not (Test-Path -LiteralPath $t)) {
+              Write-Host ('::error::' + $pair[0] + ' is missing')
+              Set-Content -LiteralPath $log -Value ('missing: ' + $pair[0])
+              $fail = 1
+              continue
+            }
+            $text = [System.IO.File]::ReadAllText($t, [System.Text.Encoding]::UTF8)
+            [System.IO.File]::WriteAllText($t, $text, (New-Object System.Text.UTF8Encoding($true)))
             Write-Host ('--- ' + $pair[0] + ' ---')
-            $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $t $s.FullName 2>&1
+            & $ps -NoProfile -ExecutionPolicy Bypass -File $t $s.FullName *> $log
             $code = $LASTEXITCODE
-            $out | Tee-Object -FilePath $log
+            Get-Content -LiteralPath $log | ForEach-Object { Write-Host $_ }
             Write-Host ('exit code: ' + $code)
             if ($code -ne 0) { Write-Host ('::error::' + $pair[0] + ' reported failures'); $fail = 1 }
           }
@@ -77,16 +93,22 @@ jobs:
         run: |
           # the test builds its throwaway folders under /tmp, which PowerShell on
           # Windows reads as <drive>:\tmp; make sure that folder exists first
+          $ErrorActionPreference = 'Continue'
           $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemDrive 'tmp') -Force
+          $t = '${{ steps.ver.outputs.test }}'
+          if (Test-Path -LiteralPath $t) {
+            $text = [System.IO.File]::ReadAllText($t, [System.Text.Encoding]::UTF8)
+            [System.IO.File]::WriteAllText($t, $text, (New-Object System.Text.UTF8Encoding($true)))
+          }
           $log = Join-Path $env:GITHUB_WORKSPACE 'rollback-test.log'
           Write-Host ("log: " + $log)
           # the test ends with exit, which would end this session too, so it runs
           # as its own process; its exit code comes back through $LASTEXITCODE
           $ps = (Get-Process -Id $PID).Path
           if (-not $ps) { $ps = 'powershell.exe' }
-          $out = & $ps -NoProfile -ExecutionPolicy Bypass -File '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' 2>&1
+          & $ps -NoProfile -ExecutionPolicy Bypass -File '${{ steps.ver.outputs.test }}' '${{ steps.ver.outputs.script }}' *> $log
           $code = $LASTEXITCODE
-          $out | Tee-Object -FilePath $log
+          Get-Content -LiteralPath $log | ForEach-Object { Write-Host $_ }
           $bytes = 0
           if (Test-Path -LiteralPath $log) { $bytes = (Get-Item -LiteralPath $log).Length }
           else { Write-Host '::error::the log was not written' }
