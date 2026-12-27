@@ -1,0 +1,176 @@
+name: render-window
+
+# Draws the real PC Care window on a Windows machine and keeps the pictures.
+# Every other check in this project looks at a copy of the window drawn by a
+# different program. This one asks the form itself to draw, on a machine with
+# nobody sitting in front of it.
+#
+# Each language is drawn three times: once from what the machine really
+# reports, once with -RenderEmptyDevices, which makes the device read return
+# nothing so the empty branch draws its explanation, and once with
+# -RenderSampleDevices, which draws four labelled samples, one of each kind, so
+# the headline can be photographed with every clause in it, and once with
+# -RenderSwitchTo, which changes the language inside the running window through
+# the same code the Settings dialog uses and then draws, so the header can be
+# seen after a switch rather than in a window that started in that language, and
+# once with -RenderWear 92, which forces the disk wear in render mode only so the
+# amber and red branches of the wear bar can be seen instead of a 0% sliver.
+# once with -RenderStatus, which draws one named message where the program really
+# draws it, so a single sentence can be photographed instead of counted,
+# once with -RenderRollback ready, applying or failed, which puts the window in
+# one moment of the self-update so each of the three states can be photographed
+# on a machine that never updated, and
+# once with -RenderJournal, which writes one made-up install record and a temp
+# backup folder so the undo button is drawn in the state a user would see it.
+# The five sets go to separate folders.
+#
+# Exit codes from the render, so a failure says which failure it was:
+#   0  four pictures, all drawn
+#   2  the window could not be built in that session
+#   3  the window was built but a picture came out blank
+#   4  the render stopped with an error
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_scan:
+        description: 'Also ask Windows Update for updates before drawing the devices tab (slow, needs the network)'
+        type: boolean
+        default: false
+      render_status:
+        description: 'Draw one status message, by key (for example updateNoWrite or status.noUpdatesLong). Leave empty to skip that shot.'
+        type: string
+        default: ''
+  push:
+    paths:
+      - '**/PCCare.ps1'
+      - '.github/workflows/render-window.yml'
+
+concurrency:
+  group: render-window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: render (${{ matrix.lang }} ${{ matrix.shot }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ar]
+        # When a status message is asked for, that one shot is the whole run, in
+        # both languages. Otherwise the usual set is drawn. The list is chosen
+        # here and not by an if on the job: a job-level if is evaluated before
+        # the matrix is expanded, so it cannot read matrix.shot, and GitHub
+        # rejects the whole file with "Unrecognized named-value: 'matrix'".
+        shot: ${{ github.event.inputs.render_status != '' && fromJSON('["statusmsg"]') || fromJSON('["real","empty","sample","switch","wear","journal","lists","listsbat","listspc","liststop","rollback","updready","updapply","updfail"]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: find the script
+        id: find
+        shell: powershell
+        run: |
+          $s = Get-ChildItem -Path . -Filter PCCare.ps1 -Recurse -File | Select-Object -First 1
+          if (-not $s) { Write-Host '::error::PCCare.ps1 is not in this checkout'; exit 1 }
+          Write-Host ("script: " + $s.FullName)
+          ("path=" + $s.FullName) >> $env:GITHUB_OUTPUT
+          $m = Select-String -Path $s.FullName -Pattern "ScriptVersion\s*=\s*'([0-9.]+)'" | Select-Object -First 1
+          if ($m) {
+            $v = $m.Matches[0].Groups[1].Value
+            Write-Host ("version: " + $v)
+            ("version=" + $v) >> $env:GITHUB_OUTPUT
+          }
+
+      - name: say what this machine is
+        shell: powershell
+        run: |
+          Write-Host ("powershell: " + $PSVersionTable.PSVersion.ToString())
+          Write-Host ("os: " + [Environment]::OSVersion.VersionString)
+          Write-Host ("user interactive: " + [Environment]::UserInteractive)
+          Write-Host ("session: " + (Get-Process -Id $PID).SessionId)
+
+      - name: draw the window
+        shell: powershell
+        env:
+          RENDER_SCRIPT: ${{ steps.find.outputs.path }}
+          LANG_CODE: ${{ matrix.lang }}
+          SHOT: ${{ matrix.shot }}
+          DO_SCAN: ${{ github.event.inputs.render_scan }}
+          DO_STATUS: ${{ github.event.inputs.render_status }}
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE ("renders\" + $env:LANG_CODE + "\" + $env:SHOT)
+          Write-Host ("output folder: " + $out)
+          # parameters go in by name, through a hashtable. An array of
+          # '-Mode','Render' was bound positionally and failed ValidateSet.
+          $renderArgs = @{ Mode = 'Render'; Lang = $env:LANG_CODE; RenderOut = $out }
+          if ($env:SHOT -eq 'empty') { $renderArgs['RenderEmptyDevices'] = $true }
+          if ($env:SHOT -eq 'sample') { $renderArgs['RenderSampleDevices'] = $true }
+          if ($env:SHOT -eq 'switch') { $renderArgs['RenderSwitchTo'] = $(if ($env:LANG_CODE -eq 'ar') { 'en' } else { 'ar' }) }
+          # the wear colour branch only exists on a worn disk, which no runner has, so the
+          # value is forced in render mode and the card says so in the log
+          if ($env:SHOT -eq 'wear') { $renderArgs['RenderWear'] = 92 }
+          # the undo button only exists when the journal has an install in it, so the
+          # record and its backup folder are written in render mode for this shot
+          if ($env:SHOT -eq 'journal') { $renderArgs['RenderJournal'] = $true }
+          # the "Go back to <version>" button in the header is only drawn when an
+          # earlier version is recorded next to the program, which no runner has. For
+          # this shot a made-up record and a stand-in file are written first, and the
+          # language is re-applied (the path that draws the button) without changing it
+          if ($env:SHOT -eq 'rollback') {
+            $prevName = 'PCCare.prev.exe'
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $prevName) -Value 'stand-in for the earlier version' -Encoding ASCII
+            $rec = '{"version":"1.21.22","file":"' + $prevName + '","at":"' + (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss') + '"}'
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'PCCare.rollback.json') -Value $rec -Encoding UTF8
+            Write-Host 'wrote a made-up rollback record so the header button is drawn'
+            $renderArgs['RenderSwitchTo'] = $env:LANG_CODE
+          }
+          # a runner has no battery and no startup entries worth photographing, so the
+          # sample battery and startup list are filled through the real drawing path
+          # the battery and the startup list live on cards below the first screen of the
+          # health tab, so this shot fills the samples and then scrolls the stack down
+          if ($env:SHOT -eq 'lists') { $renderArgs['RenderSampleLists'] = $true; $renderArgs['RenderScroll'] = 600 }
+          # the battery card and the This PC card (which carries the startup list) sit at
+          # different heights in the same stack, so each gets its own scroll position
+          if ($env:SHOT -eq 'listsbat') { $renderArgs['RenderSampleLists'] = $true; $renderArgs['RenderScroll'] = 380 }
+          if ($env:SHOT -eq 'listspc') { $renderArgs['RenderSampleLists'] = $true; $renderArgs['RenderScroll'] = 1250 }
+          if ($env:SHOT -eq 'liststop') { $renderArgs['RenderSampleLists'] = $true; $renderArgs['RenderScroll'] = 1080 }
+          # the three moments of the self-update. A runner never updates itself, so
+          # the sentence and the header are put in the state each moment leaves
+          # them in, and nothing is downloaded or applied
+          if ($env:SHOT -eq 'updready') { $renderArgs['RenderRollback'] = 'ready' }
+          if ($env:SHOT -eq 'updapply') { $renderArgs['RenderRollback'] = 'applying' }
+          if ($env:SHOT -eq 'updfail') { $renderArgs['RenderRollback'] = 'failed' }
+          # one status message, drawn where the program really draws it. The key
+          # comes from the run, so any message can be photographed in both
+          # languages instead of being judged by counting characters
+          if ($env:SHOT -eq 'statusmsg') { $renderArgs['RenderStatus'] = $env:DO_STATUS }
+          if ($env:DO_SCAN -eq 'true') { $renderArgs['RenderScan'] = $true }
+          & $env:RENDER_SCRIPT @renderArgs
+          $code = $LASTEXITCODE
+          Write-Host ("render exit code: " + $code)
+          # the program's own log goes with the pictures: it says what the
+          # session looked like from inside the program
+          foreach ($p in @((Join-Path $env:GITHUB_WORKSPACE 'PCCare.log'), (Join-Path $env:LOCALAPPDATA 'PCCare\PCCare.log'))) {
+            if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $out 'PCCare.log') -Force }
+          }
+          if (Test-Path (Join-Path $out 'render-summary.json')) {
+            Write-Host '--- render-summary.json ---'
+            Get-Content (Join-Path $out 'render-summary.json') -Raw | Write-Host
+            Write-Host '--- end ---'
+          }
+          if ($code -ne 0) { Write-Host ("::error::the render exited with " + $code) }
+          exit $code
+
+      - name: keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-care-window-${{ matrix.lang }}-${{ matrix.shot }}
+          path: |
+            renders/${{ matrix.lang }}/${{ matrix.shot }}/*.png
+            renders/${{ matrix.lang }}/${{ matrix.shot }}/render-summary.json
+            renders/${{ matrix.lang }}/${{ matrix.shot }}/PCCare.log
+          if-no-files-found: warn
+          retention-days: 30
