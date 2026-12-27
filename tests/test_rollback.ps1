@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $path = if ($args.Count -gt 0) { [string]$args[0] } else { '/tmp/dt-repo/PCCare.ps1' }
 $raw = Get-Content -LiteralPath $path -Raw
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)

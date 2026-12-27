@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $path = if ($args.Count -gt 0) { [string]$args[0] } else { '/tmp/dt-repo/PCCare.ps1' }
 $raw = Get-Content -LiteralPath $path -Raw
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
@@ -40,13 +40,15 @@ foreach ($f in $funcs) { if ($wanted -contains $f.Name) { . ([scriptblock]::Crea
 Say ''
 Say 'A. the version, in the script and in both readmes'
 $m = [regex]::Match($raw, "ScriptVersion\s*=\s*'([0-9.]+)'")
-Check 'the script says which version it is' $m.Groups[1].Value '1.21.24'
-Check 'the header comment says the same' ([string]($raw -match ' PC Care 1\.21\.24')) 'True'
+$ver = [string]$m.Groups[1].Value
+Check 'the script says which version it is' ([string]($ver -match '^[0-9]+\.[0-9]+\.[0-9]+$')) 'True'
+Write-Host ('      version: ' + $ver)
+Check 'the header comment says the same' ([string]($raw.Contains(' PC Care ' + $ver))) 'True'
 $dir = Split-Path -Parent $path
 foreach ($f in @('README.txt', 'README-arabic.txt')) {
     $p = Join-Path $dir $f
     $has = $false
-    if (Test-Path -LiteralPath $p) { $has = [string]((Get-Content -LiteralPath $p -Raw) -match '1\.21\.24') -eq 'True' }
+    if (Test-Path -LiteralPath $p) { $has = [string]((Get-Content -LiteralPath $p -Raw).Contains($ver)) -eq 'True' }
     Check ('the readme carries this version: ' + $f) ([string]$has) 'True'
 }
 
@@ -70,9 +72,9 @@ foreach ($k in @($script:Str.Keys)) {
 }
 if ($offenders.Count -gt 0) { foreach ($o in $offenders) { Write-Host ('      ' + $o) } }
 Check 'sentences promising an apply at start-up' ([string]$offenders.Count) '0'
-Check 'the staged line says the check will not try it again' ([string]([string]$script:Str['status.updateStaged']['en']).Contains('will not try it again')) 'True'
-Check 'and says the button tries it now' ([string]([string]$script:Str['status.updateStaged']['en']).Contains('Press Download update')) 'True'
-Check 'the arabic line says the same' ([string]([string]$script:Str['status.updateStaged']['ar']).Contains('مش هيعيدها')) 'True'
+Check 'the staged line says when it was tried' ([string]([string]$script:Str['status.updateStaged']['en']).Contains('tried in the last six hours')) 'True'
+Check 'and says the button retries it' ([string]([string]$script:Str['status.updateStaged']['en']).Contains('press Download update to retry')) 'True'
+Check 'the arabic line says the same' ([string]([string]$script:Str['status.updateStaged']['ar']).Contains('اتجربت في آخر ست ساعات')) 'True'
 
 Say ''
 Say 'C. the old download path and its sentence are gone'
@@ -133,7 +135,23 @@ Check 'nothing is downloaded by the render state' ([string]([string]$block.Value
 Check 'nothing is applied by the render state' ([string]([string]$block.Value).Contains('Start-SelfUpdate')) 'False'
 
 Say ''
-Say 'F. every string still has both languages'
+Say 'F. the update sentences fit the line at the bottom of the window'
+# The status line is 560 px wide at Segoe UI 9pt, which holds about 88
+# characters. A version such as 1.21.25 is seven characters where {0} is four,
+# so a template of 84 characters is 88 on the screen. Anything longer used to
+# lose its end without a mark, which is how this was found.
+foreach ($k in @('status.updateReady', 'status.updateApplying', 'status.updateStaged', 'status.updateFailed')) {
+    foreach ($lang in @('en', 'ar')) {
+        $v = ''
+        try { $v = [string]$script:Str[$k][$lang] } catch { $v = '' }
+        $shown = $v.Length + 3
+        Check ('fits one line: ' + $k + ' [' + $lang + '] ' + [string]$shown + ' chars') ([string]($shown -le 88)) 'True'
+    }
+}
+Check 'the line ends in three dots as a net' ([string]$raw.Contains('$lblStatus.AutoEllipsis = $true')) 'True'
+
+Say ''
+Say 'G. every string still has both languages'
 $missing = New-Object System.Collections.ArrayList
 foreach ($k in @($script:Str.Keys)) {
     # app.machine is empty on purpose: it is filled with the name of the machine
