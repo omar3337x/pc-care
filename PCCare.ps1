@@ -1,5 +1,5 @@
 ﻿<#
-  PC Care 1.21.26
+  PC Care 1.21.27
   A small window that lists every device on this PC with its current driver,
   asks Windows Update for available driver updates, and installs only the ones
   you pick. It also checks the health of the disks, the battery, the memory and
@@ -78,6 +78,13 @@ param(
     [ValidateSet('','ready','applying','failed')]
     [string]$RenderRollback = '',
 
+    # Render mode only: draw one status message, through the path the program
+    # really uses for it, so every message can be photographed in both languages
+    # instead of being judged by counting characters. Takes a key from the
+    # string table, with or without the status. prefix, such as updateNoWrite or
+    # status.noUpdatesLong. Nothing else on the window changes.
+    [string]$RenderStatus = '',
+
     # Render mode only: write one made-up install record so the undo button can
     # be photographed in the state a real user would see it. The record and the
     # backup folder it points at are created here and say so in the log.
@@ -115,6 +122,7 @@ $script:RenderMode = ($Mode -eq 'Render')
 $script:RenderSwitchTo = [string]$RenderSwitchTo
 $script:RenderWear = [int]$RenderWear
 $script:RenderRollback = [string]$RenderRollback
+$script:RenderStatus = [string]$RenderStatus
 $script:RenderJournal = [bool]$RenderJournal
 $script:RenderSampleLists = [bool]$RenderSampleLists
 $script:RenderScroll = [int]$RenderScroll
@@ -127,7 +135,7 @@ $script:RenderSampleDevices = [bool]$RenderSampleDevices
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$ScriptVersion = '1.21.26'
+$ScriptVersion = '1.21.27'
 $StartedAt     = Get-Date
 $Stamp         = $StartedAt.ToString('yyyy-MM-dd_HH-mm-ss')
 
@@ -204,7 +212,7 @@ $script:Str = @{
     'status.stopped'          = @{ en = 'Stopped. Nothing was changed.'; ar = 'اتوقف. مفيش أي حاجة اتغيرت.' }
     'status.updatesAvailable' = @{ en = 'Driver updates available: {0}. Tick one, then press Install.'; ar = 'تحديثات درايفر متاحة: {0}. علّم على واحدة ودوس تثبيت.' }
     'status.noUpdates'        = @{ en = 'Windows Update has no newer driver for this PC right now.'; ar = 'Windows Update ماعندهوش درايفر أحدث للكمبيوتر ده دلوقتي.' }
-    'status.noUpdatesLong'    = @{ en = 'No driver updates from Windows Update. Graphics, chipset and BIOS drivers come from the vendor - open the report for the links.'; ar = 'مفيش تحديثات من Windows Update. درايفرات كارت الشاشة والـchipset والـBIOS بتيجي من الشركة - افتح التقرير للينكات.' }
+    'status.noUpdatesLong'    = @{ en = 'No driver updates from Windows Update. Vendor drivers are linked in the report.'; ar = 'مفيش تحديثات من Windows Update. درايفرات الشركات لينكها في التقرير.' }
     'status.wuFailed'         = @{ en = 'Windows Update could not be searched.'; ar = 'مش قادر يسأل Windows Update.' }
     'status.wuFailedSummary'  = @{ en = 'Windows Update search failed.'; ar = 'البحث في Windows Update فشل.' }
     'status.installing'       = @{ en = 'Backing up the current drivers, then installing ({0}). This takes a few minutes.'; ar = 'بينسخ الدرايفرات الحالية في نسخة احتياطية، وبعدها يثبّت ({0}). ممكن ياخد كام دقيقة.' }
@@ -8239,7 +8247,7 @@ function New-UiButton {
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'PC Care'
-$form.ClientSize = New-Object System.Drawing.Size(980, 720)
+$form.ClientSize = New-Object System.Drawing.Size(980, 742)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -8267,7 +8275,7 @@ if ($iconPath) {
 # ---- header: name, what this is, which machine, which build
 $header = New-Object System.Windows.Forms.Panel
 $header.Location = New-Object System.Drawing.Point(0, 0)
-$header.Size = New-Object System.Drawing.Size(980, 64)
+$header.Size = New-Object System.Drawing.Size(980, 86)
 $header.BackColor = [System.Drawing.Color]::White
 # The header is a panel of absolutely placed parts. A Panel has no
 # RightToLeftLayout property at all, so the positions have to be mirrored by
@@ -8277,7 +8285,7 @@ if ($arUi) { try { $header.RightToLeft = 'Yes' } catch { } }
 $form.Controls.Add($header)
 
 $headerLine = New-Object System.Windows.Forms.Panel
-$headerLine.Location = New-Object System.Drawing.Point(0, 63)
+$headerLine.Location = New-Object System.Drawing.Point(0, 85)
 $headerLine.Size = New-Object System.Drawing.Size(980, 1)
 $headerLine.BackColor = $uiCol.line
 $form.Controls.Add($headerLine)
@@ -8348,7 +8356,10 @@ $mirrorHeader = {
         $lblTitle.Left = (Get-HeaderX -HeaderWidth $w -Left 64 -PartWidth ([int]$lblTitle.Width) -Mirror $mir)
         $lblSub.Left = (Get-HeaderX -HeaderWidth $w -Left 65 -PartWidth ([int]$lblSub.Width) -Mirror $mir)
         $lblMachine.Left = (Get-HeaderX -HeaderWidth $w -Left 700 -PartWidth ([int]$lblMachine.Width) -Mirror $mir)
-        $lblUpdate.Left = (Get-HeaderX -HeaderWidth $w -Left 360 -PartWidth ([int]$lblUpdate.Width) -Mirror $mir)
+        $lblUpdate.Left = (Get-HeaderX -HeaderWidth $w -Left 20 -PartWidth ([int]$lblUpdate.Width) -Mirror $mir)
+        # the sentence is the only thing on its row, so it reads from the side
+        # the language reads from
+        if ($mir) { $lblUpdate.TextAlign = 'MiddleRight' } else { $lblUpdate.TextAlign = 'MiddleLeft' }
         $btnDownload.Left = (Get-HeaderX -HeaderWidth $w -Left 360 -PartWidth ([int]$btnDownload.Width) -Mirror $mir)
         $btnRollback.Left = (Get-HeaderX -HeaderWidth $w -Left 545 -PartWidth ([int]$btnRollback.Width) -Mirror $mir)
         & $placeVersion
@@ -8388,9 +8399,14 @@ $lblUpdate = New-Object System.Windows.Forms.Label
 $lblUpdate.Text = ''
 $lblUpdate.ForeColor = [System.Drawing.Color]::FromArgb(15, 122, 62)
 $lblUpdate.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
-$lblUpdate.Location = New-Object System.Drawing.Point(360, 34)
-$lblUpdate.Size = New-Object System.Drawing.Size(300, 18)
-$lblUpdate.TextAlign = 'MiddleRight'
+# The sentence that says a newer version is on GitHub needs a row of its own.
+# Row two already carries the subtitle, the version and the machine badge, and
+# the sentence is about 520 px wide, so at 300 px it lost its end: "against the
+# release checksums.txt" was never drawn. The header is 22 px taller and the
+# sentence has the third row at the full width, so nothing is shortened to fit.
+$lblUpdate.Location = New-Object System.Drawing.Point(20, 60)
+$lblUpdate.Size = New-Object System.Drawing.Size(940, 18)
+$lblUpdate.TextAlign = 'MiddleLeft'
 $lblUpdate.Visible = $false
 $header.Controls.Add($lblUpdate)
 
@@ -8421,13 +8437,13 @@ $null = $header.PerformLayout()
 
 # ---- the tab strip
 $tabStrip = New-Object System.Windows.Forms.Panel
-$tabStrip.Location = New-Object System.Drawing.Point(0, 64)
+$tabStrip.Location = New-Object System.Drawing.Point(0, 86)
 $tabStrip.Size = New-Object System.Drawing.Size(980, 44)
 $tabStrip.BackColor = [System.Drawing.Color]::White
 $form.Controls.Add($tabStrip)
 
 $tabLine = New-Object System.Windows.Forms.Panel
-$tabLine.Location = New-Object System.Drawing.Point(0, 107)
+$tabLine.Location = New-Object System.Drawing.Point(0, 129)
 $tabLine.Size = New-Object System.Drawing.Size(980, 1)
 $tabLine.BackColor = $uiCol.line
 $form.Controls.Add($tabLine)
@@ -8472,7 +8488,7 @@ foreach ($tk in $tabOrder) {
 
 # ---- the body: one panel per tab, only one visible
 $body = New-Object System.Windows.Forms.Panel
-$body.Location = New-Object System.Drawing.Point(0, 108)
+$body.Location = New-Object System.Drawing.Point(0, 130)
 $body.Size = New-Object System.Drawing.Size(980, 556)
 $body.BackColor = $uiCol.bg
 $form.Controls.Add($body)
@@ -8731,7 +8747,7 @@ $repCard.Controls.Add($btnClose)
 
 # ---- footer: what the program is doing, and the buttons that go with it
 $footer = New-Object System.Windows.Forms.Panel
-$footer.Location = New-Object System.Drawing.Point(0, 664)
+$footer.Location = New-Object System.Drawing.Point(0, 686)
 $footer.Size = New-Object System.Drawing.Size(980, 56)
 $footer.BackColor = [System.Drawing.Color]::White
 $form.Controls.Add($footer)
@@ -8761,7 +8777,9 @@ $lblSummary.Text = ''
 $lblSummary.ForeColor = $uiCol.muted
 $lblSummary.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
 $lblSummary.Location = New-Object System.Drawing.Point(20, 30)
-$lblSummary.Size = New-Object System.Drawing.Size(420, 18)
+# wide enough for the sentence about the driver updates: 420 px held about 66
+# characters and that sentence is longer, so its end was cut off
+$lblSummary.Size = New-Object System.Drawing.Size(550, 18)
 if ($arUi) { $lblSummary.TextAlign = 'MiddleLeft' }
 $footer.Controls.Add($lblSummary)
 
@@ -13181,6 +13199,23 @@ function Get-BitmapEdges {
     return $out
 }
 
+function Get-RenderSampleVersion {
+    # A version one past this one, so a sentence that names a version reads
+    # naturally in a picture and cannot be taken for the build in the picture.
+    $v = [string]$ScriptVersion
+    try {
+        $bits = @($v.Split('.'))
+        if ($bits.Count -ge 2) {
+            $last = 0
+            if ([int]::TryParse([string]$bits[$bits.Count - 1], [ref]$last)) {
+                $bits[$bits.Count - 1] = [string]($last + 1)
+                $v = ($bits -join '.')
+            }
+        }
+    } catch { }
+    return $v
+}
+
 function Invoke-RenderShots {
     $dir = [string]$script:RenderOut
     if (-not $dir) { $dir = Join-Path ([System.IO.Path]::GetTempPath()) 'pc-care-renders' }
@@ -13318,17 +13353,7 @@ function Invoke-RenderShots {
         # still offered, because it was never installed), and the sentence he
         # would read is written on the status line, so each of the three states
         # can be photographed on a machine that never updated.
-        $sample = [string]$ScriptVersion
-        try {
-            $bits = @($sample.Split('.'))
-            if ($bits.Count -ge 2) {
-                $last = 0
-                if ([int]::TryParse([string]$bits[$bits.Count - 1], [ref]$last)) {
-                    $bits[$bits.Count - 1] = [string]($last + 1)
-                    $sample = ($bits -join '.')
-                }
-            }
-        } catch { }
+        $sample = Get-RenderSampleVersion
         $state = [string]$script:RenderRollback
         $line = ''
         try {
@@ -13354,6 +13379,46 @@ function Invoke-RenderShots {
             Log-Line ('render: the window was put in the update state ' + $state + ': ' + $line)
         } catch {
             Log-Line ('render: the update state could not be set: ' + [string]$_.Exception.Message)
+        }
+        & $pump 400
+    }
+
+    if ($script:RenderStatus) {
+        # One status message, drawn where the program really draws it, so a
+        # picture can answer "does this sentence fit" instead of a character
+        # count. Nothing is downloaded, nothing is applied, nothing else moves.
+        $skey = [string]$script:RenderStatus
+        if (-not $skey.StartsWith('status.')) { $skey = 'status.' + $skey }
+        if (-not $script:Str.ContainsKey($skey)) {
+            Log-Line ('render: there is no string called ' + $skey + ', so no picture can be taken')
+            Write-Host ('RENDER FAILED: there is no status message called ' + $skey)
+            return 4
+        }
+        $val = Get-RenderSampleVersion
+        if ($skey -match '(?i)updatesAvailable|updatesSummary|installing|bulkWorking|devicesFound|backupWorking') { $val = '3' }
+        try {
+            $text = (T-Fmt $skey @($val))
+            $where = 'status line'
+            if ($skey -eq 'status.updateFound') {
+                # the header row, with the download button beside it
+                $lblUpdate.Text = $text
+                $lblUpdate.Visible = $true
+                $btnDownload.Visible = $true
+                $where = 'header row'
+            } elseif ($skey -eq 'status.noUpdatesLong' -or $skey -eq 'status.updatesSummary' -or $skey -eq 'status.wuFailedSummary') {
+                $lblSummary.Text = $text
+                $where = 'summary line'
+            } else {
+                Set-Status $text
+            }
+            $facts['renderStatus'] = $skey
+            $facts['renderStatusWhere'] = $where
+            $facts['renderStatusText'] = $text
+            Log-Line ('render: the message ' + $skey + ' was drawn on the ' + $where + ': ' + $text)
+        } catch {
+            $facts['renderStatus'] = $skey
+            $facts['renderStatusError'] = [string]$_.Exception.Message
+            Log-Line ('render: the message ' + $skey + ' could not be drawn: ' + [string]$_.Exception.Message)
         }
         & $pump 400
     }

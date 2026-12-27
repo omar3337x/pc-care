@@ -1,4 +1,4 @@
-﻿PC Care 1.21.26
+﻿PC Care 1.21.27
 
 A small window that lists every device on this PC with its current driver, asks
 Windows Update for driver updates, installs only the ones you pick, checks the
@@ -10,6 +10,17 @@ No console is left open, and nothing is installed on the PC.
 The exe stands alone. The whole script is inside it, so PCCare.ps1 does not
 need to sit next to it. The .cmd and the .ps1 are still there if you prefer to
 run without building.
+
+What is new in 1.21.27
+- The sentence that says a newer version is on GitHub has a row of its own in
+  the header, across the whole width. It was 300 px wide and lost its end: the
+  words about the release checksums were never drawn. The header is 22 px taller
+  for it, and the window with it, so nothing had to be shortened.
+- The line at the bottom that says there are no driver updates has more room
+  too, and its sentence is shorter, so it reads to the end.
+- Render only: -RenderStatus takes the name of any message in the program and
+  draws it where the program really draws it, so each message can be
+  photographed in both languages instead of being judged by counting characters.
 
 What is new in 1.21.26
 - The rest of the long sentences at the bottom of the window are shorter now:
