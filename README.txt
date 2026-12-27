@@ -1,4 +1,4 @@
-﻿PC Care 1.21.25
+﻿PC Care 1.21.26
 
 A small window that lists every device on this PC with its current driver, asks
 Windows Update for driver updates, installs only the ones you pick, checks the
@@ -10,6 +10,18 @@ No console is left open, and nothing is installed on the PC.
 The exe stands alone. The whole script is inside it, so PCCare.ps1 does not
 need to sit next to it. The .cmd and the .ps1 are still there if you prefer to
 run without building.
+
+What is new in 1.21.26
+- The rest of the long sentences at the bottom of the window are shorter now:
+  the one that appears while the drivers are being backed up and installed, the
+  one about a folder that cannot be written to, the one after a task timed out,
+  the one that offers the driver updates, and the one about the safe bulk step.
+  All of them fit on one line in English and in Arabic.
+- Three more sentences that the window could cut off are shorter too: the one
+  that says a Windows query was never asked, the one about a refused permission
+  during an install, and the one that says the script is missing.
+- The test now reads the keys from the code and fails if any sentence that lands
+  on that line is longer than it can show, so this cannot come back quietly.
 
 What is new in 1.21.25
 - Two sentences about the update were longer than the line at the bottom of the

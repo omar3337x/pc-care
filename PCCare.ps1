@@ -1,5 +1,5 @@
 ﻿<#
-  PC Care 1.21.25
+  PC Care 1.21.26
   A small window that lists every device on this PC with its current driver,
   asks Windows Update for available driver updates, and installs only the ones
   you pick. It also checks the health of the disks, the battery, the memory and
@@ -127,7 +127,7 @@ $script:RenderSampleDevices = [bool]$RenderSampleDevices
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$ScriptVersion = '1.21.25'
+$ScriptVersion = '1.21.26'
 $StartedAt     = Get-Date
 $Stamp         = $StartedAt.ToString('yyyy-MM-dd_HH-mm-ss')
 
@@ -202,29 +202,29 @@ $script:Str = @{
     'status.scanning'         = @{ en = 'Asking Windows Update for driver updates. This can take up to two minutes.'; ar = 'بيسأل Windows Update عن تحديثات الدرايفرات. ممكن ياخد لحد دقيقتين.' }
     'status.scanStopped'      = @{ en = 'Stopped. The Windows Update search was cancelled, nothing was changed.'; ar = 'اتوقف. البحث في Windows Update اتلغى، ومفيش أي حاجة اتغيرت.' }
     'status.stopped'          = @{ en = 'Stopped. Nothing was changed.'; ar = 'اتوقف. مفيش أي حاجة اتغيرت.' }
-    'status.updatesAvailable' = @{ en = 'Driver updates available: {0}. Nothing is installed until you tick one and press Install.'; ar = 'تحديثات درايفر متاحة: {0}. مفيش أي حاجة بتتثبت غير لما تعلّم وتدوس تثبيت.' }
+    'status.updatesAvailable' = @{ en = 'Driver updates available: {0}. Tick one, then press Install.'; ar = 'تحديثات درايفر متاحة: {0}. علّم على واحدة ودوس تثبيت.' }
     'status.noUpdates'        = @{ en = 'Windows Update has no newer driver for this PC right now.'; ar = 'Windows Update ماعندهوش درايفر أحدث للكمبيوتر ده دلوقتي.' }
     'status.noUpdatesLong'    = @{ en = 'No driver updates from Windows Update. Graphics, chipset and BIOS drivers come from the vendor - open the report for the links.'; ar = 'مفيش تحديثات من Windows Update. درايفرات كارت الشاشة والـchipset والـBIOS بتيجي من الشركة - افتح التقرير للينكات.' }
     'status.wuFailed'         = @{ en = 'Windows Update could not be searched.'; ar = 'مش قادر يسأل Windows Update.' }
     'status.wuFailedSummary'  = @{ en = 'Windows Update search failed.'; ar = 'البحث في Windows Update فشل.' }
-    'status.installing'       = @{ en = 'Copying the current drivers to a backup folder first, then installing them ({0}). This can take a few minutes.'; ar = 'بينسخ الدرايفرات الحالية في فولدر نسخة احتياطية الأول، وبعدها يثبّت التحديثات دي ({0}). ممكن ياخد كام دقيقة.' }
+    'status.installing'       = @{ en = 'Backing up the current drivers, then installing ({0}). This takes a few minutes.'; ar = 'بينسخ الدرايفرات الحالية في نسخة احتياطية، وبعدها يثبّت ({0}). ممكن ياخد كام دقيقة.' }
     'status.installingNoBk'   = @{ en = 'Installing without a backup, as you chose.'; ar = 'بيثبّت من غير نسخة احتياطية، زي ما اخترت.' }
     'status.installNotStart'  = @{ en = 'The install did not start.'; ar = 'التثبيت مابدأش.' }
     'status.backupWorking'    = @{ en = 'Copying the drivers that are on this PC now. Windows may ask for permission.'; ar = 'بينسخ الدرايفرات اللي على الكمبيوتر دلوقتي. ويندوز ممكن يطلب صلاحية.' }
     'status.backupNotStart'   = @{ en = 'The backup did not start.'; ar = 'النسخة الاحتياطية مابدأتش.' }
     'status.backupDone'       = @{ en = 'Driver backup: {0}'; ar = 'نسخة احتياطية للدرايفرات: {0}' }
     'status.backupFailed'     = @{ en = 'The driver backup did not work.'; ar = 'النسخة الاحتياطية ماعملتش.' }
-    'status.bulkWorking'      = @{ en = 'Trying one safe step on each device in this list ({0}). Windows may ask for permission.'; ar = 'بيجرّب خطوة آمنة واحدة على كل جهاز في القايمة دي ({0}). ويندوز ممكن يطلب صلاحية.' }
+    'status.bulkWorking'      = @{ en = 'One safe step on each device here ({0}). Windows may ask for permission.'; ar = 'خطوة آمنة واحدة على كل جهاز هنا ({0}). ويندوز ممكن يطلب صلاحية.' }
     'status.bulkDone'         = @{ en = 'Done with the bulk step. Check the device list for what changed.'; ar = 'خلصت خطوة الإصلاح الجماعي. بص على قايمة الأجهزة عشان تشوف إيه اللي اتغير.' }
     'status.report'           = @{ en = 'Report: {0}'; ar = 'التقرير: {0}' }
-    'status.timeoutTask'      = @{ en = 'The task took too long and was stopped. Check the internet connection and press Start scan again.'; ar = 'المهمة خدت وقت أطول من اللازم فاتوقفت. اتأكد من النت ودوس ابدأ الفحص تاني.' }
+    'status.timeoutTask'      = @{ en = 'The task took too long and was stopped. Check the internet, then press Start scan.'; ar = 'المهمة خدت وقت أطول من اللازم فاتوقفت. اتأكد من النت ودوس ابدأ الفحص تاني.' }
     'status.timeoutBackup'    = @{ en = 'The backup took too long and was stopped. Nothing was installed.'; ar = 'النسخة الاحتياطية خدت وقت أطول من اللازم فاتوقفت. مفيش أي حاجة اتثبتت.' }
     'status.timeoutInstall'   = @{ en = 'The install took too long to answer. Open the report to see how far it got.'; ar = 'التثبيت خد وقت أطول من اللازم. افتح التقرير عشان تشوف وصل لفين.' }
     'status.updateFound'      = @{ en = 'Version {0} is on GitHub. The download is checked against the release checksums.txt.'; ar = 'نسخة {0} موجودة على GitHub. الملف بيتأكد من checksums.txt بتاع نفس الريلز.' }
     'status.updateBadSum'     = @{ en = 'Update failed the checksum, file deleted.'; ar = 'التحديث ماطابقش الـchecksum، والملف اتمسح.' }
     'status.problemReading'   = @{ en = 'Problem while reading the result: {0}'; ar = 'مشكلة وأنا بقرا النتيجة: {0}' }
     'status.resultUnreadable' = @{ en = 'The result could not be read.'; ar = 'النتيجة مقدرتش تتقري.' }
-    'status.scriptMissing'    = @{ en = 'PCCare.ps1 is missing next to the program. Keep PCCare.ps1 in the same folder as PCCare.exe.'; ar = 'PCCare.ps1 مش موجود جنب البرنامج. سيبه في نفس الفولدر بتاع PCCare.exe.' }
+    'status.scriptMissing'    = @{ en = 'PCCare.ps1 is missing next to the program. Keep it in the same folder as PCCare.exe.'; ar = 'PCCare.ps1 مش موجود جنب البرنامج. سيبه في نفس فولدر PCCare.exe.' }
 
     'dlg.confirmInstall.title'= @{ en = 'Confirm install'; ar = 'تأكيد التثبيت' }
     'dlg.confirmInstall.body' = @{ en = 'Install these driver updates ({0})?' + "`r`n`r`n" + '{1}' + "`r`n" + 'First the tool copies the drivers that are on this PC now to a folder on the Desktop (Driver Backups). If that copy fails, nothing is installed.' + "`r`n`r`n" + 'Windows may ask to restart afterwards. Nothing else on the PC is touched.'; ar = 'أثبّت تحديثات الدرايفر دي ({0})؟' + "`r`n`r`n" + '{1}' + "`r`n" + 'الأداة هتنسخ درايفرات الكمبيوتر الحالية في فولدر Driver Backups على الديسكتوب الأول. لو النسخ فشل، مش هيثبّت حاجة.' + "`r`n`r`n" + 'ويندوز ممكن يطلب ريستارت بعدها. مفيش أي حاجة تانية على الكمبيوتر هتتلمس.' }
@@ -677,7 +677,7 @@ $script:Str['read.entities'] = @{ en = 'device record list'; ar = 'سجلات ا
 $script:Str['read.cim'] = @{ en = 'machine details'; ar = 'بيانات الجهاز' }
 $script:Str['status.whyFailed'] = @{ en = 'Windows would not answer the {0} query: {1}.'; ar = 'ويندوز ماردّش على {0}: {1}.' }
 $script:Str['status.whyFailedShort'] = @{ en = 'Windows would not answer the {0} query.'; ar = 'ويندوز ماردّش على {0}.' }
-$script:Str['status.whyNever'] = @{ en = 'The {0} query was never asked, so this is not an answer from Windows. The log has the detail.'; ar = 'ما سألتش ويندوز عن {0} خالص، فده مش جواب منه. التفاصيل في اللوج.' }
+$script:Str['status.whyNever'] = @{ en = 'The {0} query was never asked. Not an answer from Windows; the log has the detail.'; ar = 'ما سألتش ويندوز عن {0} خالص. ده مش جواب منه، والتفاصيل في اللوج.' }
 $script:Str['status.whyNeverShort'] = @{ en = 'The {0} query was never asked.'; ar = 'ما سألتش ويندوز عن {0} خالص.' }
 $script:Str['status.whyEmpty'] = @{ en = 'Windows answered, but with no devices at all.'; ar = 'ويندوز ردّ، بس من غير أي أجهزة.' }
 $script:Str['rep.lastOne'] = @{ en = 'The last report was made {0}.'; ar = 'آخر تقرير اتعمل {0}.' }
@@ -810,7 +810,7 @@ $script:Str['cd.techCopy'] = @{ en = 'Copy the technical details'; ar = 'انس�
 $script:Str['cd.techCopied'] = @{ en = 'The technical details are on the clipboard.'; ar = 'التفاصيل التقنية بقت على الكليبورد.' }
 
 $script:Str['status.updateApplying'] = @{ en = 'Version {0} is downloaded. Updating now; the window opens again in a moment.'; ar = 'نسخة {0} اتنزّلت. بيحدّث نفسه دلوقتي، والنافذة هتفتح تاني بعد لحظة.' }
-$script:Str['status.updateNoWrite'] = @{ en = 'The folder the tool runs from cannot be written to, so the update was not applied. Nothing was changed.'; ar = 'الفولدر اللي الأداة شغالة منه مش قابل للكتابة، فالتحديث ماتطبقش. مفيش أي حاجة اتغيرت.' }
+$script:Str['status.updateNoWrite'] = @{ en = 'Cannot write to the folder the tool runs from, so nothing was applied or changed.'; ar = 'الفولدر اللي الأداة شغالة منه مش قابل للكتابة، فمفيش أي حاجة اتطبقت ولا اتغيرت.' }
 $script:Str['status.updateFailed'] = @{ en = 'The update could not be applied. Nothing was changed.'; ar = 'التحديث ماتطبقش. مفيش أي حاجة اتغيرت.' }
 $script:Str['dlg.update.apply.title'] = @{ en = 'Install the new version?'; ar = 'تثبّت النسخة الجديدة؟' }
 $script:Str['dlg.update.apply.body'] = @{ en = 'Version {0} has been downloaded and its checksum matches. Install it now? PC Care will close and open again.'; ar = 'نسخة {0} اتنزّلت والـchecksum بتاعها مطابق. تثبّتها دلوقتي؟ PC Care هيقفل ويفتح تاني.' }
@@ -1290,7 +1290,7 @@ $script:Str['menu.fix']             = @{ en = 'Fix this device...'; ar = 'إصل
 $script:Str['menu.page']            = @{ en = 'Open the official driver page'; ar = 'افتح صفحة الدرايفر الرسمية' }
 $script:Str['menu.copy']            = @{ en = 'Copy device name and hardware id'; ar = 'انسخ اسم الجهاز والـhardware id' }
 $script:Str['status.scanNotStart']  = @{ en = 'The scan could not start.'; ar = 'الفحص مابدأش.' }
-$script:Str['status.installNoPerm'] = @{ en = 'The install did not start. If Windows asked for permission and it was refused, nothing was installed.'; ar = 'التثبيت مابدأش. لو ويندوز طلب صلاحية واترفضت، مفيش أي حاجة اتثبتت.' }
+$script:Str['status.installNoPerm'] = @{ en = 'The install did not start. If permission was refused, nothing was installed.'; ar = 'التثبيت مابدأش. لو الصلاحية اترفضت، مفيش أي حاجة اتثبتت.' }
 $script:Str['status.logFile']       = @{ en = 'Log file: {0}'; ar = 'ملف اللوج: {0}' }
 $script:Str['status.copied']        = @{ en = 'Copied the device details to the clipboard.'; ar = 'بيانات الجهاز اتنسخت.' }
 $script:Str['status.logMissing']    = @{ en = 'The log file could not be created on this PC. Nothing was written.'; ar = 'ملف اللوج ماعرفش يتعمل على الكمبيوتر. مفيش حاجة اتكتبت.' }
