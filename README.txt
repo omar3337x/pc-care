@@ -1,4 +1,4 @@
-﻿PC Care 1.21.23
+﻿PC Care 1.21.24
 
 A small window that lists every device on this PC with its current driver, asks
 Windows Update for driver updates, installs only the ones you pick, checks the
@@ -10,6 +10,21 @@ No console is left open, and nothing is installed on the PC.
 The exe stands alone. The whole script is inside it, so PCCare.ps1 does not
 need to sit next to it. The .cmd and the .ps1 are still there if you prefer to
 run without building.
+
+What is new in 1.21.24
+- The line that appears when a version was already tried now says what really
+  happens. It used to say the version would be applied the next time the tool
+  starts, which was never true: nothing applies a download at start-up.
+- Pressing Download update now clears the six-hour guard, so an update that did
+  not go through can be tried again straight away. The guard still holds for the
+  check that runs by itself, so a release that cannot start is not downloaded on
+  every launch.
+- The old download path that nothing could reach any more is gone, and with it
+  the sentence that said the tool does not replace itself. It does replace
+  itself, after you press Download update and answer yes to the install question.
+- Render only: -RenderRollback ready, applying or failed puts the window in one
+  moment of the update, so the three states can be photographed on a machine
+  that never updated.
 
 What is new in 1.21.23
 - Going back. After an update, the file it replaced is kept next to the program
