@@ -13,6 +13,8 @@ on:
     paths:
       - '**/PCCare.ps1'
       - 'tests/test_rollback_e2e.ps1'
+      - 'tests/test_update_text.ps1'
+      - 'tests/test_rollback.ps1'
       - '.github/workflows/rollback-test.yml'
 
 permissions:
@@ -43,6 +45,33 @@ jobs:
           ("script=" + $s.FullName) >> $env:GITHUB_OUTPUT
           ("test=" + $t.FullName) >> $env:GITHUB_OUTPUT
 
+      - name: run the tests that read the script
+        shell: powershell
+        run: |
+          # Two tests that never build a window: one proves the update sentences
+          # describe behaviour that is really in this version, the other proves
+          # the rollback record and the generated rollback program. Both run as
+          # their own process, because a test that ends with exit would end this
+          # session too; the exit code comes back through $LASTEXITCODE.
+          $s = Get-ChildItem -Path . -Filter PCCare.ps1 -File | Select-Object -First 1
+          if (-not $s) { Write-Host '::error::PCCare.ps1 is not in this checkout'; exit 1 }
+          $ps = (Get-Process -Id $PID).Path
+          if (-not $ps) { $ps = 'powershell.exe' }
+          $fail = 0
+          foreach ($pair in @(@('tests\test_update_text.ps1', 'update-text-test.log'),
+                              @('tests\test_rollback.ps1',    'rollback-unit-test.log'))) {
+            $t = Join-Path $env:GITHUB_WORKSPACE $pair[0]
+            $log = Join-Path $env:GITHUB_WORKSPACE $pair[1]
+            if (-not (Test-Path -LiteralPath $t)) { Write-Host ('::error::' + $pair[0] + ' is missing'); $fail = 1; continue }
+            Write-Host ('--- ' + $pair[0] + ' ---')
+            $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $t $s.FullName 2>&1
+            $code = $LASTEXITCODE
+            $out | Tee-Object -FilePath $log
+            Write-Host ('exit code: ' + $code)
+            if ($code -ne 0) { Write-Host ('::error::' + $pair[0] + ' reported failures'); $fail = 1 }
+          }
+          exit $fail
+
       - name: run the rollback test
         shell: powershell
         run: |
@@ -71,6 +100,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rollback-test-${{ steps.ver.outputs.version }}
-          path: rollback-test.log
+          path: |
+            rollback-test.log
+            update-text-test.log
+            rollback-unit-test.log
           if-no-files-found: warn
           retention-days: 90
