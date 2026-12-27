@@ -1,4 +1,4 @@
-﻿PC Care 1.21.24
+﻿PC Care 1.21.25
 
 A small window that lists every device on this PC with its current driver, asks
 Windows Update for driver updates, installs only the ones you pick, checks the
@@ -10,6 +10,16 @@ No console is left open, and nothing is installed on the PC.
 The exe stands alone. The whole script is inside it, so PCCare.ps1 does not
 need to sit next to it. The .cmd and the .ps1 are still there if you prefer to
 run without building.
+
+What is new in 1.21.25
+- Two sentences about the update were longer than the line at the bottom of the
+  window, so in English their end was cut off: the one that appears while the
+  update is being applied, and the one that appears after it was checked. Both
+  are shorter now and fit on one line.
+- That line ends in three dots when a sentence is still too long for it, instead
+  of stopping in the middle of a word.
+- The tests that read the script carry a UTF-8 mark, so Windows PowerShell reads
+  their Arabic text instead of guessing the encoding.
 
 What is new in 1.21.24
 - The line that appears when a version was already tried now says what really

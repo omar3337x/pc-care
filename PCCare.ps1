@@ -1,5 +1,5 @@
 ﻿<#
-  PC Care 1.21.24
+  PC Care 1.21.25
   A small window that lists every device on this PC with its current driver,
   asks Windows Update for available driver updates, and installs only the ones
   you pick. It also checks the health of the disks, the battery, the memory and
@@ -127,7 +127,7 @@ $script:RenderSampleDevices = [bool]$RenderSampleDevices
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$ScriptVersion = '1.21.24'
+$ScriptVersion = '1.21.25'
 $StartedAt     = Get-Date
 $Stamp         = $StartedAt.ToString('yyyy-MM-dd_HH-mm-ss')
 
@@ -809,13 +809,13 @@ $script:Str['cd.hoursOne'] = @{ en = '{0} hours of use'; ar = '{0} ساعة اس
 $script:Str['cd.techCopy'] = @{ en = 'Copy the technical details'; ar = 'انسخ التفاصيل التقنية' }
 $script:Str['cd.techCopied'] = @{ en = 'The technical details are on the clipboard.'; ar = 'التفاصيل التقنية بقت على الكليبورد.' }
 
-$script:Str['status.updateApplying'] = @{ en = 'Version {0} is downloaded and matches its checksum. Updating now; the window opens again in a moment.'; ar = 'نسخة {0} اتنزّلت وطبقت الـchecksum بتاعها. بيحدّث نفسه دلوقتي، والنافذة هتفتح تاني بعد لحظة.' }
+$script:Str['status.updateApplying'] = @{ en = 'Version {0} is downloaded. Updating now; the window opens again in a moment.'; ar = 'نسخة {0} اتنزّلت. بيحدّث نفسه دلوقتي، والنافذة هتفتح تاني بعد لحظة.' }
 $script:Str['status.updateNoWrite'] = @{ en = 'The folder the tool runs from cannot be written to, so the update was not applied. Nothing was changed.'; ar = 'الفولدر اللي الأداة شغالة منه مش قابل للكتابة، فالتحديث ماتطبقش. مفيش أي حاجة اتغيرت.' }
 $script:Str['status.updateFailed'] = @{ en = 'The update could not be applied. Nothing was changed.'; ar = 'التحديث ماتطبقش. مفيش أي حاجة اتغيرت.' }
 $script:Str['dlg.update.apply.title'] = @{ en = 'Install the new version?'; ar = 'تثبّت النسخة الجديدة؟' }
 $script:Str['dlg.update.apply.body'] = @{ en = 'Version {0} has been downloaded and its checksum matches. Install it now? PC Care will close and open again.'; ar = 'نسخة {0} اتنزّلت والـchecksum بتاعها مطابق. تثبّتها دلوقتي؟ PC Care هيقفل ويفتح تاني.' }
-$script:Str['status.updateReady'] = @{ en = 'Version {0} is downloaded and checked. Nothing was changed. Press Download update again when you want it installed.'; ar = 'نسخة {0} اتنزّلت واتأكدنا منها. مفيش أي حاجة اتغيرت. دوس «نزّل التحديث» تاني لما تحب تثبّتها.' }
-$script:Str['status.updateStaged'] = @{ en = 'Version {0} was already tried in the last six hours, so a check that runs by itself will not try it again. Press Download update to try it now.'; ar = 'نسخة {0} اتجربت في آخر ست ساعات، فالفحص اللي بيشتغل لوحده مش هيعيدها تاني. دوس «نزّل التحديث» لو تحب تجربها دلوقتي.' }
+$script:Str['status.updateReady'] = @{ en = 'Version {0} is downloaded. Nothing changed. Press Download update to install.'; ar = 'نسخة {0} اتنزّلت. مفيش أي حاجة اتغيرت. دوس «نزّل التحديث» عشان تثبّتها.' }
+$script:Str['status.updateStaged'] = @{ en = 'Version {0} was tried in the last six hours; press Download update to retry.'; ar = 'نسخة {0} اتجربت في آخر ست ساعات؛ دوس «نزّل التحديث» عشان تجربها تاني.' }
 
 $script:Str['cd.unknownValue'] = @{ en = 'the drive did not report this one'; ar = 'القرص مابلّغش عن دي' }
 $script:Str['cd.dataRead'] = @{ en = 'Data read'; ar = 'البيانات المقروءة' }
@@ -8749,6 +8749,10 @@ $lblStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $lblStatus.Location = New-Object System.Drawing.Point(20, 10)
 # wide enough for a full sentence at 9pt: at 420 a long one lost its tail
 $lblStatus.Size = New-Object System.Drawing.Size(560, 18)
+# a sentence that is longer than this line ends in three dots instead of being
+# cut in the middle of a word. The update sentences were shortened to fit, so
+# this is the net under them, not the fix.
+$lblStatus.AutoEllipsis = $true
 if ($arUi) { $lblStatus.TextAlign = 'MiddleLeft' }
 $footer.Controls.Add($lblStatus)
 
