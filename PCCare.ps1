@@ -1,5 +1,5 @@
 ﻿<#
-  PC Care 1.21.23
+  PC Care 1.21.24
   A small window that lists every device on this PC with its current driver,
   asks Windows Update for available driver updates, and installs only the ones
   you pick. It also checks the health of the disks, the battery, the memory and
@@ -68,6 +68,16 @@ param(
     # the wear bar never run there and their colour cannot be photographed.
     [int]$RenderWear = -1,
 
+    # Render mode only: put the window in one moment of the self-update, so the
+    # three states can be photographed on a machine that never ran an update.
+    # Nothing is downloaded and nothing is applied: the sentence and the header
+    # are left in the state that moment leaves them in.
+    #   ready    a release was downloaded and checked, waiting for his yes
+    #   applying the swap has started and the window is about to close
+    #   failed   an update did not go through and nothing was changed
+    [ValidateSet('','ready','applying','failed')]
+    [string]$RenderRollback = '',
+
     # Render mode only: write one made-up install record so the undo button can
     # be photographed in the state a real user would see it. The record and the
     # backup folder it points at are created here and say so in the log.
@@ -104,6 +114,7 @@ if (-not $Lang -and $env:DRIVERTOOL_LANG) { $Lang = [string]$env:DRIVERTOOL_LANG
 $script:RenderMode = ($Mode -eq 'Render')
 $script:RenderSwitchTo = [string]$RenderSwitchTo
 $script:RenderWear = [int]$RenderWear
+$script:RenderRollback = [string]$RenderRollback
 $script:RenderJournal = [bool]$RenderJournal
 $script:RenderSampleLists = [bool]$RenderSampleLists
 $script:RenderScroll = [int]$RenderScroll
@@ -116,7 +127,7 @@ $script:RenderSampleDevices = [bool]$RenderSampleDevices
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$ScriptVersion = '1.21.23'
+$ScriptVersion = '1.21.24'
 $StartedAt     = Get-Date
 $Stamp         = $StartedAt.ToString('yyyy-MM-dd_HH-mm-ss')
 
@@ -210,9 +221,6 @@ $script:Str = @{
     'status.timeoutBackup'    = @{ en = 'The backup took too long and was stopped. Nothing was installed.'; ar = 'النسخة الاحتياطية خدت وقت أطول من اللازم فاتوقفت. مفيش أي حاجة اتثبتت.' }
     'status.timeoutInstall'   = @{ en = 'The install took too long to answer. Open the report to see how far it got.'; ar = 'التثبيت خد وقت أطول من اللازم. افتح التقرير عشان تشوف وصل لفين.' }
     'status.updateFound'      = @{ en = 'Version {0} is on GitHub. The download is checked against the release checksums.txt.'; ar = 'نسخة {0} موجودة على GitHub. الملف بيتأكد من checksums.txt بتاع نفس الريلز.' }
-    'status.updateDownloading'= @{ en = 'Downloading the update...'; ar = 'بينزّل التحديث...' }
-    'status.updateVerified'   = @{ en = 'Update downloaded and verified: {0}'; ar = 'التحديث اتنزّل واتأكد: {0}' }
-    'status.updateNoSums'     = @{ en = 'Update not verified, file deleted.'; ar = 'التحديث ماتأكدش، والملف اتمسح.' }
     'status.updateBadSum'     = @{ en = 'Update failed the checksum, file deleted.'; ar = 'التحديث ماطابقش الـchecksum، والملف اتمسح.' }
     'status.problemReading'   = @{ en = 'Problem while reading the result: {0}'; ar = 'مشكلة وأنا بقرا النتيجة: {0}' }
     'status.resultUnreadable' = @{ en = 'The result could not be read.'; ar = 'النتيجة مقدرتش تتقري.' }
@@ -238,14 +246,9 @@ $script:Str = @{
     'dlg.nothingInstalled'    = @{ en = 'Nothing was installed: the driver backup did not work.'; ar = 'مفيش أي حاجة اتثبتت: النسخة الاحتياطية ماعملتش.' }
     'dlg.selectionLost'       = @{ en = 'The selection was lost. Tick the updates again and press Install selected.'; ar = 'الاختيار ضاع. علّم على التحديثات تاني ودوس ثبّت المختار.' }
 
-    'dlg.update.title'        = @{ en = 'Update'; ar = 'التحديث' }
-    'dlg.update.body'         = @{ en = 'Downloaded and checked against the release checksums.txt.' + "`r`n`r`n" + '{0}' + "`r`n`r`n" + 'Unzip it over the folder you run the tool from when you are ready. The tool does not replace itself.' + "`r`n`r`n" + 'Open the folder now?'; ar = 'اتنزّل واتأكد من checksums.txt بتاع الريلز.' + "`r`n`r`n" + '{0}' + "`r`n`r`n" + 'فك الضغط فوق الفولدر اللي بتشغل منه الأداة لما تكون جاهز. الأداة مش بتستبدل نفسها.' + "`r`n`r`n" + 'أفتح الفولدر دلوقتي؟' }
     'dlg.update.noSums.title' = @{ en = 'PC Care'; ar = 'أداة الدرايفر' }
-    'dlg.update.noSums.body'  = @{ en = 'That release does not publish both the zip and checksums.txt, so nothing was downloaded.'; ar = 'الريلز ده مش ناشر الزيب وchecksums.txt مع بعض، فمفيش حاجة اتنزّلت.' }
     'dlg.update.badSums.title'= @{ en = 'PC Care'; ar = 'أداة الدرايفر' }
-    'dlg.update.badSums.body' = @{ en = 'checksums.txt has no line for {0}, so the download was deleted and nothing is trusted.'; ar = 'checksums.txt مفيهوش سطر للملف {0}، فالملف اتمسح ومفيش حاجة اتعتمدت.' }
     'dlg.update.mismatch.title'= @{ en = 'PC Care'; ar = 'أداة الدرايفر' }
-    'dlg.update.mismatch.body'= @{ en = 'The downloaded file does not match the checksum in the release, so it was deleted. Nothing was run.'; ar = 'الملف اللي اتنزّل مش مطابق للـchecksum اللي في الريلز، فاتمسح. مفيش أي حاجة اتشغلت.' }
 
     'dlg.settings.title'      = @{ en = 'Settings'; ar = 'الإعدادات' }
     'dlg.settings.language'   = @{ en = 'Language'; ar = 'اللغة' }
@@ -812,7 +815,7 @@ $script:Str['status.updateFailed'] = @{ en = 'The update could not be applied. N
 $script:Str['dlg.update.apply.title'] = @{ en = 'Install the new version?'; ar = 'تثبّت النسخة الجديدة؟' }
 $script:Str['dlg.update.apply.body'] = @{ en = 'Version {0} has been downloaded and its checksum matches. Install it now? PC Care will close and open again.'; ar = 'نسخة {0} اتنزّلت والـchecksum بتاعها مطابق. تثبّتها دلوقتي؟ PC Care هيقفل ويفتح تاني.' }
 $script:Str['status.updateReady'] = @{ en = 'Version {0} is downloaded and checked. Nothing was changed. Press Download update again when you want it installed.'; ar = 'نسخة {0} اتنزّلت واتأكدنا منها. مفيش أي حاجة اتغيرت. دوس «نزّل التحديث» تاني لما تحب تثبّتها.' }
-$script:Str['status.updateStaged'] = @{ en = 'Version {0} is ready. It is applied the next time the tool starts.'; ar = 'نسخة {0} جاهزة، وهتتطبق أول ما الأداة تفتح تاني.' }
+$script:Str['status.updateStaged'] = @{ en = 'Version {0} was already tried in the last six hours, so a check that runs by itself will not try it again. Press Download update to try it now.'; ar = 'نسخة {0} اتجربت في آخر ست ساعات، فالفحص اللي بيشتغل لوحده مش هيعيدها تاني. دوس «نزّل التحديث» لو تحب تجربها دلوقتي.' }
 
 $script:Str['cd.unknownValue'] = @{ en = 'the drive did not report this one'; ar = 'القرص مابلّغش عن دي' }
 $script:Str['cd.dataRead'] = @{ en = 'Data read'; ar = 'البيانات المقروءة' }
@@ -11611,67 +11614,6 @@ function Start-UpdateCheck {
     try { $S['UpdateTimer'].Start() } catch { }
 }
 
-function Start-UpdateDownload {
-    $info = $S['UpdateInfo']
-    if ($null -eq $info) { return }
-
-    $zipUrl = [string]$info['zipUrl']
-    $sumsUrl = [string]$info['sumsUrl']
-    if (-not $zipUrl -or -not $sumsUrl) {
-        try { [System.Windows.Forms.MessageBox]::Show((T 'dlg.update.noSums.body'), 'PC Care', 'OK', 'Warning') | Out-Null } catch { }
-        return
-    }
-
-    $dir = ''
-    try { $dir = Join-Path ([string][Environment]::GetFolderPath('UserProfile')) 'Downloads' } catch { $dir = '' }
-    if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { $dir = Get-OutDir }
-
-    $name = [string]$info['zipName']
-    if (-not $name) { $name = 'driver-tool-update.zip' }
-    $zipPath = Join-Path $dir $name
-    $sumsPath = Join-Path $dir 'checksums.txt'
-
-    Set-Status (T 'status.updateDownloading')
-    try { [System.Windows.Forms.Application]::DoEvents() } catch { }
-
-    try {
-        Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
-        Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
-    } catch {
-        Show-Error 'The update could not be downloaded.' $_
-        return
-    }
-
-    $want = ''
-    try { $want = Get-ChecksumForFile -Lines @(Get-Content -LiteralPath $sumsPath -ErrorAction Stop) -Name $name } catch { $want = '' }
-
-    if (-not $want) {
-        try { Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue } catch { }
-        Log-Line 'update download: checksums.txt has no line for this file, download deleted'
-        try { [System.Windows.Forms.MessageBox]::Show((T-Fmt 'dlg.update.badSums.body' @($name)), 'PC Care', 'OK', 'Warning') | Out-Null } catch { }
-        Set-Status (T 'status.updateNoSums')
-        return
-    }
-
-    $got = ''
-    try { $got = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() } catch { $got = '' }
-
-    if (-not $got -or $got -ne $want) {
-        try { Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue } catch { }
-        Log-Line ('update download: checksum mismatch (want ' + $want + ', got ' + $got + '), file deleted')
-        try { [System.Windows.Forms.MessageBox]::Show((T 'dlg.update.mismatch.body'), 'PC Care', 'OK', 'Error') | Out-Null } catch { }
-        Set-Status (T 'status.updateBadSum')
-        return
-    }
-
-    Log-Line ('update download: verified ' + $name + ' in ' + $dir)
-    Set-Status (T-Fmt 'status.updateVerified' @($zipPath))
-    $msg = T-Fmt 'dlg.update.body' @($zipPath)
-    $ans = 'No'
-    try { $ans = ([System.Windows.Forms.MessageBox]::Show($msg, (T 'dlg.update.title'), 'YesNo', 'Information', 'Yes')).ToString() } catch { $ans = 'No' }
-    if ($ans -eq 'Yes') { try { Start-Process -FilePath $dir | Out-Null } catch { } }
-}
-
 # =====================================================================
 # Updating itself.
 #
@@ -11730,6 +11672,24 @@ function Save-UpdateAttempt {
         $json = @{ version = [string]$Version; when = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') } | ConvertTo-Json
         [System.IO.File]::WriteAllText($p, $json, (New-Object System.Text.UTF8Encoding($false)))
     } catch { }
+}
+
+function Clear-UpdateAttempt {
+    # A press of the button is him asking again, so the six-hour guard that
+    # stops an automatic check from repeating an update that did not go through
+    # is dropped here, and only here. The guard stays for the check that runs by
+    # itself, so a release that cannot start is not downloaded on every launch.
+    $p = Get-UpdateStatePath
+    if (-not $p) { return }
+    $there = $false
+    try { $there = Test-Path -LiteralPath $p } catch { $there = $false }
+    if (-not $there) { return }
+    try {
+        Remove-Item -LiteralPath $p -Force -ErrorAction Stop
+        Log-Line 'update: the six-hour guard was cleared because the button was pressed'
+    } catch {
+        Log-Line ('update: the six-hour guard could not be cleared: ' + (Get-OneLine $_.Exception.Message))
+    }
 }
 
 function New-UpdateStagingDir {
@@ -12986,6 +12946,9 @@ $btnDownload.Add_Click({
             # asking again costs one press and nothing comes down twice
             Invoke-UpdateApplyAsk $ready
         } else {
+            # a press is him asking again, so an update that did not go through
+            # can be tried at once instead of after the six-hour guard
+            Clear-UpdateAttempt
             Start-UpdateCheck -Force
         }
     } catch { Show-Error 'The update could not be downloaded.' $_ }
@@ -13342,6 +13305,53 @@ function Invoke-RenderShots {
             Log-Line ('render: the language switch failed: ' + [string]$_.Exception.Message)
         }
         & $pump 600
+    }
+
+    if ($script:RenderRollback) {
+        # One moment of the self-update, put on the screen without running one.
+        # Nothing is downloaded and nothing is applied here. The header is left
+        # the way the real flow leaves it at that moment (the newer version is
+        # still offered, because it was never installed), and the sentence he
+        # would read is written on the status line, so each of the three states
+        # can be photographed on a machine that never updated.
+        $sample = [string]$ScriptVersion
+        try {
+            $bits = @($sample.Split('.'))
+            if ($bits.Count -ge 2) {
+                $last = 0
+                if ([int]::TryParse([string]$bits[$bits.Count - 1], [ref]$last)) {
+                    $bits[$bits.Count - 1] = [string]($last + 1)
+                    $sample = ($bits -join '.')
+                }
+            }
+        } catch { }
+        $state = [string]$script:RenderRollback
+        $line = ''
+        try {
+            $lblUpdate.Text = (T-Fmt 'status.updateFound' @($sample))
+            $lblUpdate.Visible = $true
+            $btnDownload.Visible = $true
+            if ($state -eq 'ready') {
+                # downloaded and checked, waiting for his yes: nothing has
+                # changed on this PC yet
+                $line = (T-Fmt 'status.updateReady' @($sample))
+            } elseif ($state -eq 'applying') {
+                # the swap has started and the window is about to close
+                $line = (T-Fmt 'status.updateApplying' @($sample))
+            } elseif ($state -eq 'failed') {
+                # an update did not go through: nothing was changed and the
+                # version he is running is the one that was running before
+                $line = (T 'status.updateFailed')
+            }
+            if ($line) { Set-Status $line }
+            $facts['renderRollback'] = $state
+            $facts['renderRollbackSample'] = $sample
+            $facts['renderRollbackLine'] = $line
+            Log-Line ('render: the window was put in the update state ' + $state + ': ' + $line)
+        } catch {
+            Log-Line ('render: the update state could not be set: ' + [string]$_.Exception.Message)
+        }
+        & $pump 400
     }
 
     $blank = 0
